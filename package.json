@@ -1,0 +1,14 @@
+{
+  "name": "holiday-radar",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Multi-user holiday reminder on EdgeOne Pages: KV storage + SMTP mail + AI copywriting.",
+  "dependencies": {
+    "nodemailer": "^6.9.16"
+  },
+  "scripts": {
+    "dev": "edgeone pages dev",
+    "test": "node scripts/test.mjs"
+  }
+}
