@@ -2,7 +2,7 @@
  * Edge Function: 统一 API 入口。
  * 文件位于 edge-functions/api/[[default]].js，兜住 /api/* 的所有请求。
  *
- * 这里承担：账号、提醒配置、KV 读写、节日数据同步、AI 文案、定时任务调度。
+ * 这里承担：账号、提醒配置、KV 读写、AI 文案、定时任务调度。
  * 真正的 SMTP 发信交给 node-functions/api/mail.js（Edge 运行时建不了 SMTP 连接）。
  */
 
@@ -41,6 +41,27 @@ async function kvGetJSON(kv, key) {
 
 async function kvPutJSON(kv, key, value) {
   await kv.put(key, JSON.stringify(value));
+}
+
+/*
+ * EdgeOne KV 的 key 只允许数字、字母和下划线（官方限制），
+ * 所以所有 key 都在这里拼，避免冒号、邮箱里的 @ 和 . 被拒绝。
+ */
+const KEY = {
+  user: (uid) => `u_${uid}`,
+  session: (token) => `t_${token}`,
+  eventPrefix: (uid) => `v_${uid}_`,
+  event: (uid, eid) => `v_${uid}_${eid}`,
+  logPrefix: (uid) => `l_${uid}_`,
+  stat: (year) => `hol_stat_${year}`,
+  sent: (uid, eid, ymd, d) => `s_${uid}_${eid}_${String(ymd).replace(/-/g, '')}_${d}`,
+  metaLastRun: 'meta_lastRun',
+  metaSync: 'meta_holSync',
+};
+
+/** 邮箱索引：邮箱里有 @ 和 .，不适合直接做 key，用散列前缀 */
+async function emailIndexKey(email) {
+  return `e_${(await sha256Hex(email)).slice(0, 40)}`;
 }
 
 async function listAll(kv, prefix) {
@@ -128,11 +149,11 @@ async function authUser(context) {
   const token = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
   if (!token) return { error: json({ ok: false, error: 'unauthorized' }, 401) };
 
-  const session = await kvGetJSON(kv, `t:${token}`);
+  const session = await kvGetJSON(kv, KEY.session(token));
   if (!session || !session.u || (session.exp && session.exp < Date.now())) {
     return { error: json({ ok: false, error: 'session_expired' }, 401) };
   }
-  const user = await kvGetJSON(kv, `u:${session.u}`);
+  const user = await kvGetJSON(kv, KEY.user(session.u));
   if (!user) return { error: json({ ok: false, error: 'user_not_found' }, 401) };
 
   return { kv, user, token };
@@ -231,7 +252,7 @@ async function fetchStatutory(year) {
 const STAT_TTL = 7 * 86400000;
 
 async function getStatutoryCached(kv, year, force) {
-  const key = `hol:stat:${year}`;
+  const key = KEY.stat(year);
   const cached = kv ? await kvGetJSON(kv, key) : null;
   const fresh = Date.now() - ((cached && cached.ts) || 0) < STAT_TTL;
   const usable = cached && Array.isArray(cached.list) && cached.list.length > 0;
@@ -520,7 +541,7 @@ export default async function onRequest(context) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ ok: false, error: 'invalid_email' }, 400);
     if (password.length < 6) return json({ ok: false, error: 'password_too_short' }, 400);
 
-    const existing = await kv.get(`e:${email}`);
+    const existing = await kv.get(await emailIndexKey(email));
     if (existing) return json({ ok: false, error: 'email_exists' }, 409);
 
     const uid = randomHex(8);
@@ -534,11 +555,11 @@ export default async function onRequest(context) {
       ai: { enabled: true, brief: '' },
     };
 
-    await kvPutJSON(kv, `u:${uid}`, user);
-    await kv.put(`e:${email}`, uid);
+    await kvPutJSON(kv, KEY.user(uid), user);
+    await kv.put(await emailIndexKey(email), uid);
 
     const token = randomHex(24);
-    await kvPutJSON(kv, `t:${token}`, { u: uid, exp: Date.now() + 30 * 86400000 });
+    await kvPutJSON(kv, KEY.session(token), { u: uid, exp: Date.now() + 30 * 86400000 });
 
     return json({ ok: true, token, user: publicUser(user) });
   }
@@ -549,17 +570,17 @@ export default async function onRequest(context) {
 
     const email = String(body.email || '').trim().toLowerCase();
     const password = String(body.password || '');
-    const uid = await kv.get(`e:${email}`);
+    const uid = await kv.get(await emailIndexKey(email));
     if (!uid) return json({ ok: false, error: 'invalid_credentials' }, 401);
 
-    const user = await kvGetJSON(kv, `u:${uid}`);
+    const user = await kvGetJSON(kv, KEY.user(uid));
     if (!user) return json({ ok: false, error: 'invalid_credentials' }, 401);
     if ((await hashPassword(password, user.salt)) !== user.hash) {
       return json({ ok: false, error: 'invalid_credentials' }, 401);
     }
 
     const token = randomHex(24);
-    await kvPutJSON(kv, `t:${token}`, { u: uid, exp: Date.now() + 30 * 86400000 });
+    await kvPutJSON(kv, KEY.session(token), { u: uid, exp: Date.now() + 30 * 86400000 });
     return json({ ok: true, token, user: publicUser(user) });
   }
 
@@ -596,12 +617,12 @@ export default async function onRequest(context) {
         brief: String(body.ai.brief || '').slice(0, 200),
       };
     }
-    await kvPutJSON(kv, `u:${user.u}`, user);
+    await kvPutJSON(kv, KEY.user(user.u), user);
     return json({ ok: true, user: publicUser(user) });
   }
 
   if (path === '/logout' && request.method === 'POST') {
-    await kv.delete(`t:${token}`);
+    await kv.delete(KEY.session(token));
     return json({ ok: true });
   }
 
@@ -622,13 +643,13 @@ export default async function onRequest(context) {
 
     const eid = randomHex(6);
     const event = { eid, ...normalized.value, createdAt: Date.now() };
-    await kvPutJSON(kv, `v:${user.u}:${eid}`, event);
+    await kvPutJSON(kv, KEY.event(user.u, eid), event);
     return json({ ok: true, event });
   }
 
   if (path.startsWith('/events/') && path.split('/').length === 3) {
     const eid = path.split('/')[2];
-    const key = `v:${user.u}:${eid}`;
+    const key = KEY.event(user.u, eid);
     const event = await kvGetJSON(kv, key);
     if (!event) return json({ ok: false, error: 'not_found' }, 404);
 
@@ -657,7 +678,7 @@ export default async function onRequest(context) {
   // 立刻发一次，用于验证渠道是否打通
   if (path.startsWith('/events/') && path.endsWith('/test') && request.method === 'POST') {
     const eid = path.split('/')[2];
-    const event = await kvGetJSON(kv, `v:${user.u}:${eid}`);
+    const event = await kvGetJSON(kv, KEY.event(user.u, eid));
     if (!event) return json({ ok: false, error: 'not_found' }, 404);
 
     const days = daysUntil(event.date, todayCN());
@@ -682,14 +703,14 @@ export default async function onRequest(context) {
   }
 
   if (path === '/logs' && request.method === 'GET') {
-    const keys = await listAll(kv, `l:${user.u}:`);
+    const keys = await listAll(kv, KEY.logPrefix(user.u));
     const sliced = keys.sort().slice(-60).reverse();
     const logs = [];
     for (const key of sliced) {
       const item = await kvGetJSON(kv, key);
       if (item) logs.push(item);
     }
-    const run = await kvGetJSON(kv, 'meta:lastRun');
+    const run = await kvGetJSON(kv, KEY.metaLastRun);
     return json({ ok: true, logs, lastRun: run });
   }
 
@@ -730,7 +751,7 @@ export default async function onRequest(context) {
         enabled: true,
         createdAt: Date.now(),
       };
-      await kvPutJSON(kv, `v:${user.u}:${eid}`, event);
+      await kvPutJSON(kv, KEY.event(user.u, eid), event);
       created.push(event);
     }
     return json({
@@ -787,13 +808,13 @@ export default async function onRequest(context) {
         }
         const from = ev.date;
         const next = { ...ev, date: hit.date, syncedAt: Date.now() };
-        await kvPutJSON(kv, `v:${user.u}:${ev.eid}`, next);
+        await kvPutJSON(kv, KEY.event(user.u, ev.eid), next);
         ev.date = hit.date;
         applied.push({ title: ev.title, from, to: hit.date });
       }
     }
 
-    await kvPutJSON(kv, 'meta:holSync', {
+    await kvPutJSON(kv, KEY.metaSync, {
       ts: new Date().toISOString(),
       years: yearsInfo.map((y) => ({ year: y.year, count: y.count, published: y.published })),
     });
@@ -863,7 +884,7 @@ function normalizeEvent(input) {
 }
 
 async function loadEvents(kv, uid) {
-  const keys = await listAll(kv, `v:${uid}:`);
+  const keys = await listAll(kv, KEY.eventPrefix(uid));
   const events = [];
   for (const key of keys) {
     const item = await kvGetJSON(kv, key);
@@ -874,7 +895,7 @@ async function loadEvents(kv, uid) {
 
 async function writeLog(kv, uid, payload) {
   const ts = new Date().toISOString();
-  const key = `l:${uid}:${ts}:${randomHex(3)}`;
+  const key = `l_${uid}_${Date.now()}_${randomHex(3)}`;
   await kvPutJSON(kv, key, { ts, ...payload });
 }
 
@@ -898,11 +919,11 @@ async function runCron(context, options) {
     // 数据源不可用时继续走提醒流程
   }
 
-  const keys = await listAll(kv, 'v:');
+  const keys = await listAll(kv, 'v_');
   const targets = [];
 
   for (const key of keys) {
-    const [, uid, eid] = key.split(':');
+    const [, uid, eid] = key.split('_');
     if (!uid || !eid) continue;
     if (onlyUid && uid !== onlyUid) continue;
 
@@ -913,7 +934,7 @@ async function runCron(context, options) {
     if (days < 0 || days > 90) continue;
     if (!Array.isArray(event.advance) || !event.advance.includes(days)) continue;
 
-    const sentKey = `s:${uid}:${eid}:${today}:${days}`;
+    const sentKey = KEY.sent(uid, eid, today, days);
     if (!force && (await kv.get(sentKey))) continue;
 
     targets.push({ uid, eid, event, days, sentKey });
@@ -924,7 +945,7 @@ async function runCron(context, options) {
   let failed = 0;
 
   for (const target of targets) {
-    const user = await kvGetJSON(kv, `u:${target.uid}`);
+    const user = await kvGetJSON(kv, KEY.user(target.uid));
     if (!user) continue;
 
     const copy = await generateCopy(env, user, target.event, target.days);
@@ -954,7 +975,7 @@ async function runCron(context, options) {
   const summary = { ok: true, today, matched: targets.length, sent, failed, dry, details, holidays: syncYears };
 
   if (!dry) {
-    await kvPutJSON(kv, 'meta:lastRun', {
+    await kvPutJSON(kv, KEY.metaLastRun, {
       ts: new Date().toISOString(),
       today,
       matched: targets.length,
