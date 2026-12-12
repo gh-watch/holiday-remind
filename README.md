@@ -54,7 +54,7 @@ holiday-radar/
 
 | 环节 | 行为 |
 | --- | --- |
-| 缓存 | 抓取结果存进 KV 的 `hol:stat:{年份}`，含 `ts` / `source` / `list` |
+| 缓存 | 抓取结果存进 KV 的 `hol_stat_{年份}`，含 `ts` / `source` / `list` |
 | 过期 | 7 天后视为过期；过期才联网，平时不产生请求 |
 | 自动刷新 | 每次 `/api/cron/tick` 开头顺带刷新当年与次年；网络失败只记录不报错，不影响提醒 |
 | 手动同步 | 页面「同步法定节假日」→ `POST /api/sync`（`force: true` 强制绕过缓存） |
@@ -82,9 +82,19 @@ holiday-radar/
 
 ### 3. 绑定 KV
 
-控制台 → KV 存储 → 新建命名空间（名字随意）→ 在项目的「KV 存储绑定」里绑定，**变量名必须填 `HOLIDAY_KV`**。
+先开通：控制台 → **KV 存储** → 「立即申请」开通 KV 账户（1 GB 容量、最多 10 个命名空间），再「创建命名空间」，名字随意。
 
-代码里会优先读全局变量，读不到再读 `env.HOLIDAY_KV`，两种绑定方式都能用。
+绑定有两个入口，任选其一，**变量名称都必须是 `HOLIDAY_KV`**：
+
+- **从 KV 侧绑**：KV 存储 → 点进命名空间详情 → 左侧「关联项目」→「绑定项目」→ 变量名称 `HOLIDAY_KV`、项目选 `holiday-remind` → 保存
+- **从项目侧绑**：项目详情 → 左侧「KV 存储」→「绑定命名空间」→ 变量名称 `HOLIDAY_KV`、命名空间选刚建的 → 确定
+
+几个容易踩的点：
+
+- 「变量名称」就是代码里直接用的全局变量名，填成别的（比如 `MY_KV`）代码读不到，接口会返回 `kv_not_bound`。本项目两种读法都兼容（先全局、再 `env.HOLIDAY_KV`）。
+- KV 目前**只能在 Edge Functions 里调用**，Node 发信函数里用不了——本项目也没在那儿用。
+- KV 的 key 只支持数字、字母、下划线，所以代码里的 key 都长这样：`u_<uid>`、`v_<uid>_<eid>`、`hol_stat_<年份>`。自己扩展时别用冒号，线上会写不进去。
+- 绑完或改了绑定，重新部署一次才生效。
 
 ### 4. 配环境变量
 
@@ -104,6 +114,19 @@ holiday-radar/
 | `AI_BASE_URL` | 否 | 默认 `https://ai-gateway.edgeone.link/v1`，可换成任意 OpenAI 兼容地址 |
 | `AI_MODEL` | 否 | 默认 `@makers/deepseek-v4-flash` |
 | `AI_API_KEY` | 否 | 用第三方 OpenAI 兼容服务时填这里（优先级高于 `MAKERS_MODELS_KEY`） |
+
+`CRON_SECRET` 和 `INTERNAL_SECRET` 是**两个不同用途的口令，不要填成同一个值**：
+
+- `CRON_SECRET`：校验「平台定时任务调 `/api/cron/tick`」的身份，必须与 `edgeone.json` 里的 `payload.cron_secret` 一致，否则定时任务会被 403 挡掉。
+- `INTERNAL_SECRET`：校验「Edge Function 调 Node 发信函数 `/api/mail`」的身份，只在服务端之间流转，外部拿不到也猜不到。
+
+两者混用不会报错，但等于一把钥匙开两把锁——任何一处泄露都会同时打穿两个入口。
+
+口令用随机串，别用 `123456` 这类：
+
+```bash
+node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"
+```
 
 ### 5. 改定时任务口令
 
@@ -157,7 +180,7 @@ npm test          # 内存 KV 跑完整流程，不联网不发信
 npm run dev       # 需要 edgeone CLI：npm i -g edgeone
 ```
 
-`npm test` 覆盖：注册/登录/鉴权、提醒增删改、倒计时、文案模板兜底、cron 口令校验、dry run 不发送、无 SMTP 时的失败降级、日志落库、多用户隔离、法定节假日同步与手改保护。当前 37 项全部通过。
+`npm test` 覆盖：注册/登录/鉴权、提醒增删改、倒计时、文案模板兜底、cron 口令校验、dry run 不发送、无 SMTP 时的失败降级、日志落库、多用户隔离。当前 38 项全部通过（含一条「KV key 只含字母数字下划线」的兜底断言，对齐平台限制）。
 
 ---
 
