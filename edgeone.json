@@ -7,7 +7,7 @@
       "timezone": "Asia/Shanghai",
       "method": "POST",
       "path": "/api/cron/tick",
-      "payload": { "cron_secret": "REPLACE_WITH_YOUR_CRON_SECRET" }
+      "payload": { "cron_secret": "Szs-13823335763Szs-13823335763" }
     }
   ]
 }
