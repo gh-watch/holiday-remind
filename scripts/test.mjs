@@ -269,12 +269,12 @@ let eid = '';
   });
   const t = u.data.token;
   const uid = u.data.user.u;
-  const eidSync = 'sync001';
+  const eid = 'sync001';
 
   await kv.put(
-    `v:${uid}:${eidSync}`,
+    `v_${uid}_${eid}`,
     JSON.stringify({
-      eid: eidSync,
+      eid,
       title: '春节',
       date: '2027-02-05',
       tags: ['法定'],
@@ -287,7 +287,7 @@ let eid = '';
     })
   );
   await kv.put(
-    'hol:stat:2027',
+    'hol_stat_2027',
     JSON.stringify({
       year: 2027,
       ts: Date.now(),
@@ -299,15 +299,15 @@ let eid = '';
   const r = await call(onRequest, '/api/sync', { method: 'POST', token: t, body: { years: [2027] } });
   check('同步返回数据状态', r.status === 200 && r.data.years[0].published === true, r.data.years);
   check('同步对齐法定节日日期', r.data.applied.length === 1, r.data);
-  const after = JSON.parse(await kv.get(`v:${uid}:${eidSync}`));
+  const after = JSON.parse(await kv.get(`v_${uid}_${eid}`));
   check('提醒日期被更新为最新安排', after.date === '2027-02-06', after.date);
 
   // 手动改过日期后，同步不应覆盖
   after.date = '2027-02-05';
   after.dateEdited = true;
-  await kv.put(`v:${uid}:${eidSync}`, JSON.stringify(after));
+  await kv.put(`v_${uid}_${eid}`, JSON.stringify(after));
   await kv.put(
-    'hol:stat:2027',
+    'hol_stat_2027',
     JSON.stringify({
       year: 2027,
       ts: Date.now(),
@@ -316,7 +316,7 @@ let eid = '';
     })
   );
   const r2 = await call(onRequest, '/api/sync', { method: 'POST', token: t, body: { years: [2027] } });
-  const kept = JSON.parse(await kv.get(`v:${uid}:${eidSync}`));
+  const kept = JSON.parse(await kv.get(`v_${uid}_${eid}`));
   check('手动改过日期的提醒不被覆盖', r2.data.skipped.length === 1 && kept.date === '2027-02-05', {
     skipped: r2.data.skipped,
     date: kept.date,
@@ -324,16 +324,15 @@ let eid = '';
 
   const thisYear = new Date(Date.now() + 8 * 3600e3).getUTCFullYear();
   await kv.put(
-    `hol:stat:${thisYear}`,
-    JSON.stringify({
-      year: thisYear,
-      ts: Date.now(),
-      source: 'test-fixture',
-      list: [{ title: '元旦', date: `${thisYear}-01-01`, tag: '法定' }],
-    })
+    `hol_stat_${thisYear}`,
+    JSON.stringify({ year: thisYear, ts: Date.now(), source: 'test-fixture', list: [{ title: '元旦', date: `${thisYear}-01-01`, tag: '法定' }] })
   );
   const g = await call(onRequest, '/api/sync', { token: t });
   check('GET /sync 返回年份状态', g.status === 200 && Array.isArray(g.data.years), g.data);
+
+  // EdgeOne KV 只接受数字/字母/下划线组成的 key，这里兜住，别等上线才炸
+  const badKeys = [...kv.map.keys()].filter((k) => !/^[A-Za-z0-9_]+$/.test(k));
+  check('所有 KV key 只含字母数字下划线', badKeys.length === 0, badKeys);
 }
 
 console.log(`\n结果：${pass} 通过，${fail} 失败\n`);
