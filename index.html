@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>节日雷达 · Holiday Radar</title>
+<style>
+  :root{
+    --bg:#f4f1ea; --card:#fff; --ink:#1c1917; --muted:#78716c;
+    --line:#e7e0d6; --accent:#c2410c; --accent-soft:#fdf0e7;
+    --ok:#15803d; --warn:#b45309; --err:#b91c1c;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:14px; line-height:1.6; -webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit;font-size:inherit;cursor:pointer}
+  input,select,textarea{font-family:inherit;font-size:inherit}
+  .hidden{display:none !important}
+
+  /* ---------- 登录 ---------- */
+  #auth{
+    min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px;
+    background:
+      radial-gradient(900px 400px at 12% -10%, #fbe9d8 0%, transparent 60%),
+      radial-gradient(700px 400px at 100% 0%, #e8efe4 0%, transparent 55%),
+      var(--bg);
+  }
+  .auth-card{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:32px 30px;box-shadow:0 20px 50px -30px rgba(28,25,23,.35)}
+  .brand{font-size:11px;letter-spacing:3px;color:var(--muted);font-weight:600}
+  h1{font-size:26px;margin:8px 0 4px;letter-spacing:-.5px}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:22px}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+  .input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;outline:none;transition:.15s}
+  .input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  textarea.input{resize:vertical;min-height:74px;line-height:1.6}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);transition:.15s;white-space:nowrap}
+  .btn:hover{border-color:#d6cdc0;background:#fcfaf7}
+  .btn-primary{background:var(--ink);color:#faf8f5;border-color:var(--ink)}
+  .btn-primary:hover{background:#000;border-color:#000}
+  .btn-accent{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .btn-accent:hover{background:#a5340a;border-color:#a5340a}
+  .btn-sm{padding:6px 10px;font-size:12px;border-radius:8px}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn-block{width:100%}
+  .switch-tabs{display:flex;gap:18px;margin-bottom:20px;border-bottom:1px solid var(--line)}
+  .switch-tabs button{background:none;border:none;padding:0 0 10px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+  .switch-tabs button.on{color:var(--ink);border-color:var(--accent);font-weight:600}
+  .hint{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.6}
+
+  /* ---------- 主界面 ---------- */
+  #app{max-width:1180px;margin:0 auto;padding:0 20px 80px}
+  header.top{
+    position:sticky;top:0;z-index:30;background:rgba(244,241,234,.88);backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line);margin:0 -20px 24px;padding:14px 20px;
+    display:flex;align-items:center;gap:14px;
+  }
+  .logo{font-weight:700;letter-spacing:-.3px;font-size:16px}
+  .logo span{color:var(--accent)}
+  header.top .grow{flex:1}
+  .who{font-size:12px;color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  .stat .k{font-size:12px;color:var(--muted)}
+  .stat .v{font-size:24px;font-weight:700;margin-top:4px;letter-spacing:-.5px}
+  .stat .v small{font-size:12px;font-weight:500;color:var(--muted)}
+
+  .tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+  .tab{padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--muted);font-size:13px}
+  .tab.on{background:var(--ink);color:#faf8f5;border-color:var(--ink)}
+
+  .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+  .toolbar .grow{flex:1}
+  .select-sm{padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:#fff}
+
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:18px;align-items:start}
+  @media (max-width:980px){.layout{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px}
+  .list{padding:6px}
+  .empty{padding:56px 20px;text-align:center;color:var(--muted)}
+  .empty b{display:block;color:var(--ink);margin-bottom:6px;font-size:15px}
+
+  .row{display:flex;align-items:center;gap:14px;padding:14px 12px;border-radius:12px;transition:.12s}
+  .row:hover{background:#fbf8f4}
+  .row + .row{border-top:1px solid #f3eee6}
+  .row .bar{width:4px;height:38px;border-radius:99px;background:var(--line);flex:none}
+  .row .main{flex:1;min-width:0}
+  .row .title{font-weight:600;font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .row .meta{font-size:12px;color:var(--muted);margin-top:3px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .chip{display:inline-block;padding:1px 7px;border-radius:999px;background:#f5f1ea;color:#57534e;font-size:11px}
+  .chip.tag{background:var(--accent-soft);color:var(--accent)}
+  .countdown{text-align:right;flex:none;min-width:58px}
+  .countdown b{font-size:22px;letter-spacing:-1px;display:block;line-height:1.1}
+  .countdown span{font-size:11px;color:var(--muted)}
+  .countdown.today b{color:var(--accent)}
+  .row .ops{display:flex;gap:6px;flex:none}
+  .icon-btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 8px;font-size:12px;color:#57534e}
+  .icon-btn:hover{border-color:#d6cdc0;color:var(--ink)}
+  .icon-btn.danger:hover{border-color:#f3c9c9;color:var(--err);background:#fdf4f4}
+  .toggle{width:34px;height:20px;border-radius:99px;background:#d6cdc0;position:relative;border:none;flex:none;transition:.15s}
+  .toggle::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:99px;background:#fff;transition:.15s}
+  .toggle.on{background:var(--ok)}
+  .toggle.on::after{left:16px}
+
+  /* ---------- 编辑器 ---------- */
+  .editor{position:sticky;top:86px;padding:20px}
+  .editor h3{margin:0 0 4px;font-size:16px}
+  .editor .cap{color:var(--muted);font-size:12px;margin-bottom:16px}
+  .days-grid{display:flex;flex-wrap:wrap;gap:6px}
+  .day-opt{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 9px;font-size:12px;color:#57534e}
+  .day-opt.on{background:var(--accent-soft);border-color:#f0c4a8;color:var(--accent);font-weight:600}
+  .form-foot{display:flex;gap:8px;margin-top:18px}
+  .form-foot .btn{flex:1}
+  .preview{margin-top:12px;background:#1c1917;color:#e7e5e4;border-radius:12px;padding:14px;font-size:12.5px;line-height:1.75;white-space:pre-wrap;max-height:260px;overflow:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .preview .src{display:block;margin-top:10px;color:#a8a29e;font-size:11px}
+
+  /* ---------- 日志 / 接入 ---------- */
+  .logs{padding:8px 14px}
+  .log-item{padding:12px 2px;border-bottom:1px solid #f3eee6;font-size:13px}
+  .log-item:last-child{border-bottom:none}
+  .log-item .t{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .log-item time{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+  .badge{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:#57534e}
+  .badge.ok{background:#eef7f0;color:var(--ok);border-color:#cfe8d6}
+  .badge.fail{background:#fdf3f3;color:var(--err);border-color:#f3d2d2}
+  .doc{padding:22px 24px;font-size:13.5px;line-height:1.8}
+  .doc h4{margin:20px 0 8px;font-size:14px}
+  .doc h4:first-child{margin-top:0}
+  .doc code{background:#f5f1ea;padding:2px 6px;border-radius:5px;font-size:12.5px;font-family:ui-monospace,Menlo,monospace}
+  .doc pre{background:#1c1917;color:#e7e5e4;padding:14px 16px;border-radius:10px;overflow:auto;font-size:12.5px;line-height:1.7}
+  .doc ul{margin:6px 0;padding-left:20px}
+  .doc li{margin:4px 0}
+  .kv{display:grid;grid-template-columns:140px 1fr;gap:6px 12px;font-size:12.5px}
+  .kv div:nth-child(odd){color:var(--muted)}
+
+  .toast{
+    position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);
+    background:#1c1917;color:#faf8f5;padding:11px 18px;border-radius:12px;font-size:13px;
+    opacity:0;pointer-events:none;transition:.22s;z-index:99;max-width:90vw;
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast.err{background:#7f1d1d}
+  .toast.ok{background:#14532d}
+</style>
+</head>
+<body>
+
+<!-- ============ 登录 / 注册 ============ -->
+<section id="auth">
+  <div class="auth-card">
+    <div class="brand">HOLIDAY RADAR</div>
+    <h1>节日提醒，提前到位</h1>
+    <p class="sub">法定节假日、传统节日、海外节点与购物节，一次配置，自动提醒。</p>
+
+    <div class="switch-tabs">
+      <button id="tabLogin" class="on" onclick="switchAuth('login')">登录</button>
+      <button id="tabRegister" onclick="switchAuth('register')">注册</button>
+    </div>
+
+    <form id="authForm" onsubmit="submitAuth(event)">
+      <div class="field">
+        <label>邮箱</label>
+        <input class="input" id="authEmail" type="email" placeholder="you@company.com" autocomplete="username" required />
+      </div>
+      <div class="field">
+        <label>密码</label>
+        <input class="input" id="authPassword" type="password" placeholder="至少 6 位" autocomplete="current-password" required />
+      </div>
+      <button class="btn btn-primary btn-block" id="authSubmit" type="submit">登录</button>
+    </form>
+    <p class="hint" id="authHint">多用户独立空间，每个账号的提醒配置与发送记录互不可见。</p>
+  </div>
+</section>
+
+<!-- ============ 主界面 ============ -->
+<section id="app" class="hidden">
+  <header class="top">
+    <div class="logo">节日<span>雷达</span></div>
+    <div class="grow"></div>
+    <div class="who" id="whoEmail"></div>
+    <button class="btn btn-sm" onclick="logout()">退出</button>
+  </header>
+
+  <div class="stats">
+    <div class="stat"><div class="k">7 天内触发</div><div class="v" id="statSoon">0 <small>条</small></div></div>
+    <div class="stat"><div class="k">已配置提醒</div><div class="v" id="statTotal">0 <small>条</small></div></div>
+    <div class="stat"><div class="k">最近一次巡检</div><div class="v" id="statRun" style="font-size:16px">—</div></div>
+    <div class="stat"><div class="k">服务状态</div><div class="v" id="statHealth" style="font-size:16px">—</div></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab on" data-tab="events" onclick="setTab('events')">提醒</button>
+    <button class="tab" data-tab="logs" onclick="setTab('logs')">发送记录</button>
+    <button class="tab" data-tab="doc" onclick="setTab('doc')">接入说明</button>
+  </div>
+
+  <!-- 提醒 -->
+  <div id="viewEvents">
+    <div class="toolbar">
+      <button class="btn btn-accent" onclick="openEditor(null)">+ 新建提醒</button>
+      <select class="select-sm" id="seedYear"></select>
+      <button class="btn" onclick="seedFestivals()">导入节日</button>
+      <button class="btn" onclick="syncHolidays()">同步法定节假日</button>
+      <button class="btn" onclick="runNow(true)">试跑（不发信）</button>
+      <button class="btn" onclick="runNow(false)">立即巡检</button>
+      <div class="grow"></div>
+      <button class="btn btn-sm" onclick="refreshAll()">刷新</button>
+    </div>
+    <div class="hint" id="syncInfo" style="margin:-6px 0 12px"></div>
+
+    <div class="layout">
+      <div class="card list" id="eventList"></div>
+      <div class="card editor" id="editor">
+        <h3 id="editorTitle">新建提醒</h3>
+        <p class="cap">每条提醒可以独立设置提前天数、渠道与文案要求。</p>
+
+        <div class="field">
+          <label>节日名称</label>
+          <input class="input" id="fTitle" placeholder="例如：双十一" />
+        </div>
+        <div class="field">
+          <label>节日日期</label>
+          <input class="input" id="fDate" type="date" />
+        </div>
+        <div class="field">
+          <label>标签（逗号分隔，可留空）</label>
+          <input class="input" id="fTags" placeholder="购物, 大促" />
+        </div>
+        <div class="field">
+          <label>提前天数（可多选）</label>
+          <div class="days-grid" id="daysGrid"></div>
+        </div>
+        <div class="field">
+          <label>推送渠道</label>
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+            <button class="toggle on" id="fEmail" onclick="toggleBool(this)" type="button"></button>
+            <span style="font-size:13px">邮件</span>
+          </div>
+          <input class="input" id="fFeishu" placeholder="飞书自定义机器人 Webhook（可留空）" />
+        </div>
+        <div class="field">
+          <label>AI 文案</label>
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+            <button class="toggle on" id="fAi" onclick="toggleBool(this)" type="button"></button>
+            <span style="font-size:13px">开启 AI 生成</span>
+          </div>
+          <textarea class="input" id="fBrief" placeholder="给 AI 的补充要求，例如：面向 B 端客户，语气克制"></textarea>
+        </div>
+
+        <div class="form-foot">
+          <button class="btn" onclick="previewCopy()">预览文案</button>
+          <button class="btn btn-primary" onclick="saveEvent()">保存</button>
+        </div>
+        <button class="btn btn-sm btn-block" style="margin-top:8px" onclick="resetEditor()">清空 / 取消编辑</button>
+        <div class="preview hidden" id="previewBox"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 日志 -->
+  <div id="viewLogs" class="hidden">
+    <div class="card logs" id="logList"></div>
+  </div>
+
+  <!-- 接入说明 -->
+  <div id="viewDoc" class="hidden">
+    <div class="card doc">
+      <h4>1. 项目结构</h4>
+      <pre>holiday-radar/
+├── edgeone.json                 # 定时任务 + Node 版本
+├── index.html                   # 这个页面
+├── edge-functions/api/[[default]].js   # 全部 API（KV / AI / 调度）
+└── node-functions/api/mail.js   # SMTP 发信（Node 运行时）</pre>
+
+      <h4>2. 需要配置的环境变量</h4>
+      <ul>
+        <li><code>CRON_SECRET</code>：定时任务口令，必须和 edgeone.json 里的值一致</li>
+        <li><code>SMTP_HOST / SMTP_PORT / SMTP_SECURE / SMTP_USER / SMTP_PASS / MAIL_FROM</code>：SMTP 参数</li>
+        <li><code>INTERNAL_SECRET</code>：Edge 调 Node 邮件函数的内部口令</li>
+        <li><code>MAKERS_MODELS_KEY</code>：EdgeOne Models 的 Key；也可用 <code>AI_BASE_URL</code> + <code>AI_API_KEY</code> 换成任意 OpenAI 兼容服务</li>
+      </ul>
+
+      <h4>3. KV 绑定</h4>
+      <p>在控制台创建 KV 命名空间，绑定到项目时变量名必须是 <code>HOLIDAY_KV</code>。</p>
+
+      <h4>4. 定时任务</h4>
+      <p><code>edgeone.json</code> 中已配置每天 09:00（Asia/Shanghai）POST 到 <code>/api/cron/tick</code>。若时区字段未生效，把 cron 改成 <code>0 1 * * *</code>（UTC）。</p>
+
+      <h4>5. 节日数据同步</h4>
+      <p>法定节假日来自 <code>holiday-cn</code>，抓取结果缓存在 KV 的 <code>hol:stat:{年份}</code>，7 天过期。每天巡检时顺带刷新当年与次年，也可以在页面点「同步法定节假日」强制拉取。</p>
+      <p>同步只调整「导入节日」生成、且日期没被手动改过的法定节日提醒；次年的放假安排一般要到当年 11–12 月才公布，未公布时该年会显示「尚未公布」，不影响其他节日。</p>
+
+      <h4>6. 接口一览</h4>
+      <div class="kv">
+        <div>POST /api/register</div><div>注册，返回 Bearer Token</div>
+        <div>POST /api/login</div><div>登录</div>
+        <div>GET /api/events</div><div>我的提醒列表（含倒计时）</div>
+        <div>POST /api/events</div><div>新建提醒</div>
+        <div>PUT /api/events/&lt;id&gt;</div><div>修改提醒</div>
+        <div>POST /api/events/&lt;id&gt;/test</div><div>立刻给这个提醒发一次</div>
+        <div>POST /api/preview</div><div>只生成文案，不发送</div>
+        <div>POST /api/seed</div><div>拉取当年节日（create=true 时直接入库）</div>
+        <div>GET /api/sync</div><div>查看法定节假日数据状态（哪年已发布、是否缓存）</div>
+        <div>POST /api/sync</div><div>同步最新法定节假日，并对齐已有提醒日期</div>
+        <div>POST /api/run-now</div><div>手动巡检（只处理自己）</div>
+        <div>POST /api/cron/tick</div><div>平台定时任务入口，需要 CRON_SECRET</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================ 状态 ============================ */
+const state = {
+  token: localStorage.getItem('hr_token') || '',
+  user: null,
+  events: [],
+  logs: [],
+  lastRun: null,
+  editing: null,
+  selectedDays: new Set([7, 3, 1, 0]),
+  tab: 'events',
+};
+
+const $ = (id) => document.getElementById(id);
+
+function toast(msg, type) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.className = 'toast show ' + (type || '');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.className = 'toast ' + (type || ''); }, 3200);
+}
+
+async function api(path, options) {
+  const opts = Object.assign({ headers: {} }, options || {});
+  opts.headers = Object.assign({}, opts.headers);
+  if (opts.body && typeof opts.body !== 'string') {
+    opts.headers['content-type'] = 'application/json';
+    opts.body = JSON.stringify(opts.body);
+  }
+  if (state.token) opts.headers['authorization'] = 'Bearer ' + state.token;
+
+  const res = await fetch('/api' + path, opts);
+  let data = {};
+  try { data = await res.json(); } catch (e) { data = {}; }
+
+  if (res.status === 401 && path !== '/login') {
+    setToken('');
+    showAuth();
+    throw new Error('登录已失效，请重新登录');
+  }
+  if (!res.ok || data.ok === false) {
+    const err = new Error(data.error || ('HTTP ' + res.status));
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+function setToken(t) {
+  state.token = t;
+  if (t) localStorage.setItem('hr_token', t);
+  else localStorage.removeItem('hr_token');
+}
+
+/* ============================ 登录 ============================ */
+let authMode = 'login';
+
+function switchAuth(mode) {
+  authMode = mode;
+  $('tabLogin').classList.toggle('on', mode === 'login');
+  $('tabRegister').classList.toggle('on', mode === 'register');
+  $('authSubmit').textContent = mode === 'login' ? '登录' : '创建账号';
+  $('authHint').textContent = mode === 'login'
+    ? '多用户独立空间，每个账号的提醒配置与发送记录互不可见。'
+    : '注册后即可独立管理自己的节日提醒，互不影响。';
+}
+
+async function submitAuth(e) {
+  e.preventDefault();
+  const email = $('authEmail').value.trim();
+  const password = $('authPassword').value;
+  $('authSubmit').disabled = true;
+  try {
+    const data = await api('/' + authMode, { method: 'POST', body: { email, password } });
+    setToken(data.token);
+    state.user = data.user;
+    await enterApp();
+  } catch (err) {
+    const map = {
+      invalid_credentials: '邮箱或密码不正确',
+      email_exists: '这个邮箱已经注册过了',
+      invalid_email: '邮箱格式不对',
+      password_too_short: '密码至少 6 位',
+      kv_not_bound: '后端还没有绑定 KV，请先按接入说明配置',
+    };
+    toast(map[err.message] || ('操作失败：' + err.message), 'err');
+  } finally {
+    $('authSubmit').disabled = false;
+  }
+}
+
+function showAuth() {
+  $('auth').classList.remove('hidden');
+  $('app').classList.add('hidden');
+  state.user = null;
+}
+
+async function logout() {
+  try { await api('/logout', { method: 'POST' }); } catch (e) {}
+  setToken('');
+  showAuth();
+}
+
+/* ============================ 主流程 ============================ */
+async function enterApp() {
+  $('auth').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  $('whoEmail').textContent = state.user ? state.user.email : '';
+  initDaysGrid();
+  initSeedYear();
+  await refreshAll();
+}
+
+async function refreshAll() {
+  try {
+    const [ev, lg, me] = await Promise.all([api('/events'), api('/logs'), api('/me')]);
+    state.events = ev.events || [];
+    state.logs = lg.logs || [];
+    state.lastRun = lg.lastRun || null;
+    state.user = me.user;
+    renderStats(ev.today);
+    renderEvents();
+    renderLogs();
+    checkHealth();
+    loadSyncInfo();
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+async function loadSyncInfo() {
+  const el = $('syncInfo');
+  try {
+    const d = await api('/sync');
+    const parts = (d.years || []).map((y) =>
+      y.year + ' 年：' + (y.published ? y.count + ' 条' : '未公布') + (y.cached ? '（缓存）' : '（刚拉取）')
+    );
+    const ts = (d.years || [])[0] && d.years[0].syncedAt;
+    el.textContent = '法定节假日数据 · ' + parts.join('　·　') +
+      (ts ? '　·　更新于 ' + ts.slice(0, 10) : '　·　点击「同步法定节假日」拉取');
+  } catch (e) {
+    el.textContent = '';
+  }
+}
+
+async function syncHolidays() {
+  toast('正在同步法定节假日…');
+  try {
+    const d = await api('/sync', { method: 'POST', body: { force: true } });
+    const parts = (d.years || []).map((y) => y.year + ' 年 ' + (y.published ? y.count + ' 条' : '尚未公布'));
+    let msg = '同步完成：' + parts.join('，');
+    if (d.applied && d.applied.length) msg += '；对齐 ' + d.applied.length + ' 条提醒日期';
+    if (d.skipped && d.skipped.length) msg += '；跳过 ' + d.skipped.length + ' 条（日期被手动改过）';
+    toast(msg, (d.years || []).some((y) => !y.published) ? '' : 'ok');
+    await refreshAll();
+  } catch (err) {
+    toast('同步失败：' + err.message, 'err');
+  }
+}
+
+async function checkHealth() {
+  try {
+    const h = await api('/health');
+    const ok = h.kv && h.smtp;
+    $('statHealth').innerHTML = ok
+      ? '<span style="color:var(--ok)">正常</span>'
+      : '<span style="color:var(--warn)">待配置</span>';
+    $('statHealth').title = 'SMTP ' + (h.smtp ? '已配置' : '未配置') + ' · AI ' + (h.ai ? h.aiModel : '模板兜底');
+  } catch (e) {
+    $('statHealth').textContent = '异常';
+  }
+}
+
+function renderStats(today) {
+  const soon = state.events.filter((e) => e.days >= 0 && e.days <= 7 && e.enabled).length;
+  $('statSoon').innerHTML = soon + ' <small>条</small>';
+  $('statTotal').innerHTML = state.events.length + ' <small>条</small>';
+  if (state.lastRun && state.lastRun.ts) {
+    const d = new Date(state.lastRun.ts);
+    $('statRun').textContent = (d.getMonth() + 1) + '/' + d.getDate() + ' ' +
+      String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    $('statRun').title = '命中 ' + state.lastRun.matched + ' 条，成功 ' + state.lastRun.sent + ' 条';
+  } else {
+    $('statRun').textContent = '尚未运行';
+  }
+}
+
+function tagColor(tag) {
+  if (tag === '法定') return '#15803d';
+  if (tag === '购物') return '#c2410c';
+  if (tag === '国外') return '#4338ca';
+  return '#a8a29e';
+}
+
+function renderEvents() {
+  const box = $('eventList');
+  if (!state.events.length) {
+    box.innerHTML = '<div class="empty"><b>还没有提醒</b>先点「导入节日」批量拉取当年节日，或手动新建一条。</div>';
+    return;
+  }
+  box.innerHTML = state.events.map((e) => {
+    const tag = (e.tags && e.tags[0]) || '';
+    const days = e.days;
+    const cd = days === 0 ? '<b>今天</b><span>' + e.date + '</span>'
+      : days > 0 ? '<b>' + days + '</b><span>天后</span>'
+      : '<b>—</b><span>已过</span>';
+    return '' +
+      '<div class="row">' +
+        '<div class="bar" style="background:' + tagColor(tag) + '"></div>' +
+        '<div class="main">' +
+          '<div class="title">' + escHtml(e.title) +
+            (tag ? ' <span class="chip tag">' + escHtml(tag) + '</span>' : '') +
+            (e.enabled ? '' : ' <span class="chip">已停用</span>') +
+          '</div>' +
+          '<div class="meta">' +
+            '<span>' + e.date + '</span>' +
+            '<span>T-' + (e.advance || []).slice().sort((a, b) => b - a).join(' / T-') + '</span>' +
+            '<span>' + (e.channels && e.channels.email !== false ? '邮件' : '') +
+            (e.channels && e.channels.feishu ? ' · 飞书' : '') + '</span>' +
+            (e.ai && e.ai.enabled === false ? '<span>模板文案</span>' : '<span>AI 文案</span>') +
+          '</div>' +
+        '</div>' +
+        '<div class="countdown' + (days === 0 ? ' today' : '') + '">' + cd + '</div>' +
+        '<div class="ops">' +
+          '<button class="toggle ' + (e.enabled ? 'on' : '') + '" title="启用/停用" onclick="toggleEvent(\'' + e.eid + '\')"></button>' +
+          '<button class="icon-btn" onclick="sendTest(\'' + e.eid + '\')">测试</button>' +
+          '<button class="icon-btn" onclick="openEditor(\'' + e.eid + '\')">编辑</button>' +
+          '<button class="icon-btn danger" onclick="removeEvent(\'' + e.eid + '\')">删除</button>' +
+        '</div>' +
+      '</div>';
+  }).join('');
+}
+
+function renderLogs() {
+  const box = $('logList');
+  if (!state.logs.length) {
+    box.innerHTML = '<div class="empty"><b>还没有发送记录</b>点一次「立即巡检」或某个提醒的「测试」就会留下记录。</div>';
+    return;
+  }
+  box.innerHTML = state.logs.map((l) => {
+    const results = l.results || [];
+    const okAll = results.length && results.every((r) => r.ok);
+    const badges = results.map((r) => {
+      const name = r.channel === 'email' ? '邮件' : '飞书';
+      return '<span class="badge ' + (r.ok ? 'ok' : 'fail') + '">' + name + (r.ok ? ' 成功' : ' 失败') + '</span>';
+    }).join(' ');
+    const t = new Date(l.ts);
+    const time = (t.getMonth() + 1) + '/' + t.getDate() + ' ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+    return '<div class="log-item">' +
+      '<div class="t"><time>' + time + '</time><b>' + escHtml(l.title) + '</b>' +
+      '<span class="chip">' + (l.days === 0 ? '当天' : 'T-' + l.days) + '</span>' +
+      '<span class="badge">' + (l.kind === 'cron' ? '定时' : '手动') + '</span>' +
+      (okAll ? '<span class="badge ok">已送达</span>' : '<span class="badge fail">未送达</span>') +
+      '</div>' +
+      '<div style="margin-top:6px;color:var(--muted);font-size:12px">文案来源：' + escHtml(l.copySource || '-') + '　' + badges + '</div>' +
+      '</div>';
+  }).join('');
+}
+
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* ============================ 编辑器 ============================ */
+function initDaysGrid() {
+  const opts = [30, 15, 7, 5, 3, 2, 1, 0];
+  $('daysGrid').innerHTML = opts.map((d) =>
+    '<button type="button" class="day-opt" data-day="' + d + '" onclick="toggleDay(' + d + ')">' +
+    (d === 0 ? '当天' : 'T-' + d) + '</button>'
+  ).join('');
+  syncDays();
+}
+
+function toggleDay(d) {
+  if (state.selectedDays.has(d)) state.selectedDays.delete(d);
+  else state.selectedDays.add(d);
+  syncDays();
+}
+
+function syncDays() {
+  document.querySelectorAll('.day-opt').forEach((b) => {
+    b.classList.toggle('on', state.selectedDays.has(Number(b.dataset.day)));
+  });
+}
+
+function toggleBool(el) {
+  el.classList.toggle('on');
+}
+
+function isOn(id) {
+  return $(id).classList.contains('on');
+}
+
+function openEditor(eid) {
+  const e = eid ? state.events.find((x) => x.eid === eid) : null;
+  state.editing = e ? e.eid : null;
+  $('editorTitle').textContent = e ? '编辑提醒' : '新建提醒';
+  $('fTitle').value = e ? e.title : '';
+  $('fDate').value = e ? e.date : defaultDate();
+  $('fTags').value = e && e.tags ? e.tags.join(', ') : '';
+  $('fFeishu').value = e && e.channels ? (e.channels.feishu || '') : '';
+  $('fBrief').value = e && e.ai ? (e.ai.brief || '') : '';
+  $('fEmail').classList.toggle('on', !e || !e.channels || e.channels.email !== false);
+  $('fAi').classList.toggle('on', !e || !e.ai || e.ai.enabled !== false);
+  state.selectedDays = new Set(e && e.advance ? e.advance : [7, 3, 1, 0]);
+  syncDays();
+  $('previewBox').classList.add('hidden');
+  $('fTitle').focus();
+}
+
+function defaultDate() {
+  const d = new Date(Date.now() + 8 * 3600 * 1000);
+  return d.toISOString().slice(0, 10);
+}
+
+function resetEditor() {
+  openEditor(null);
+  $('fTitle').value = '';
+  $('fTags').value = '';
+  $('fFeishu').value = '';
+  $('fBrief').value = '';
+}
+
+function collectForm() {
+  const tags = $('fTags').value.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+  return {
+    title: $('fTitle').value.trim(),
+    date: $('fDate').value,
+    tags,
+    advance: Array.from(state.selectedDays),
+    channels: { email: isOn('fEmail'), feishu: $('fFeishu').value.trim() },
+    ai: { enabled: isOn('fAi'), brief: $('fBrief').value.trim() },
+    enabled: true,
+  };
+}
+
+async function saveEvent() {
+  const payload = collectForm();
+  if (!payload.title) return toast('先填个节日名称', 'err');
+  if (!payload.date) return toast('选一下日期', 'err');
+  if (!payload.advance.length) return toast('至少选一个提前天数', 'err');
+
+  try {
+    if (state.editing) {
+      await api('/events/' + state.editing, { method: 'PUT', body: payload });
+      toast('已保存', 'ok');
+    } else {
+      await api('/events', { method: 'POST', body: payload });
+      toast('提醒已创建', 'ok');
+    }
+    await refreshAll();
+    resetEditor();
+  } catch (err) {
+    toast('保存失败：' + err.message, 'err');
+  }
+}
+
+async function previewCopy() {
+  const p = collectForm();
+  if (!p.title) return toast('先填个节日名称', 'err');
+  const box = $('previewBox');
+  box.classList.remove('hidden');
+  box.textContent = '正在生成…';
+  try {
+    const data = await api('/preview', {
+      method: 'POST',
+      body: { title: p.title, date: p.date, tags: p.tags, brief: p.ai.brief },
+    });
+    box.innerHTML = escHtml(data.copy) + '<span class="src">来源：' + escHtml(data.source) + '</span>';
+  } catch (err) {
+    box.textContent = '生成失败：' + err.message;
+  }
+}
+
+async function toggleEvent(eid) {
+  const e = state.events.find((x) => x.eid === eid);
+  if (!e) return;
+  try {
+    await api('/events/' + eid, { method: 'PUT', body: { enabled: !e.enabled } });
+    await refreshAll();
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+async function removeEvent(eid) {
+  const e = state.events.find((x) => x.eid === eid);
+  if (!confirm('确定删除「' + (e ? e.title : '') + '」的提醒？')) return;
+  try {
+    await api('/events/' + eid, { method: 'DELETE' });
+    toast('已删除', 'ok');
+    await refreshAll();
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+async function sendTest(eid) {
+  toast('正在发送…');
+  try {
+    const data = await api('/events/' + eid + '/test', { method: 'POST' });
+    const ok = (data.results || []).filter((r) => r.ok).length;
+    if (ok) toast('已发送', 'ok');
+    else toast('发送未成功：' + JSON.stringify((data.results || [])[0] || {}), 'err');
+    await refreshAll();
+  } catch (err) {
+    if (err.message === 'event_passed') toast('这条提醒的日期已经过了，改一下日期再测试', 'err');
+    else toast('发送失败：' + err.message, 'err');
+  }
+}
+
+async function runNow(dry) {
+  toast(dry ? '正在试跑…' : '正在巡检…');
+  try {
+    const data = await api('/run-now', { method: 'POST', body: { dry } });
+    if (dry) {
+      toast('试跑：命中 ' + data.matched + ' 条' + (data.matched ? '，' + data.details.map((d) => d.title + '(T-' + d.days + ')').join('、') : ''), 'ok');
+    } else {
+      toast('巡检完成：命中 ' + data.matched + '，成功 ' + data.sent + '，失败 ' + data.failed, data.failed ? 'err' : 'ok');
+    }
+    await refreshAll();
+  } catch (err) {
+    toast('巡检失败：' + err.message, 'err');
+  }
+}
+
+/* ============================ 节日导入 ============================ */
+function initSeedYear() {
+  const y = new Date(Date.now() + 8 * 3600 * 1000).getUTCFullYear();
+  const sel = $('seedYear');
+  sel.innerHTML = [y, y + 1, y + 2].map((n) => '<option value="' + n + '">' + n + ' 年</option>').join('');
+}
+
+async function seedFestivals() {
+  const year = Number($('seedYear').value);
+  toast('正在拉取 ' + year + ' 年节日…');
+  try {
+    const data = await api('/seed', { method: 'POST', body: { year, create: true } });
+    toast('导入完成：新增 ' + data.created + ' 条，跳过重复 ' + data.skipped + ' 条' +
+      (data.source ? '' : '（法定节假日源暂不可用，仅导入固定日期与规则节日）'), data.created ? 'ok' : '');
+    await refreshAll();
+  } catch (err) {
+    toast('导入失败：' + err.message, 'err');
+  }
+}
+
+/* ============================ Tab ============================ */
+function setTab(tab) {
+  state.tab = tab;
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  $('viewEvents').classList.toggle('hidden', tab !== 'events');
+  $('viewLogs').classList.toggle('hidden', tab !== 'logs');
+  $('viewDoc').classList.toggle('hidden', tab !== 'doc');
+}
+
+/* ============================ 启动 ============================ */
+(async function boot() {
+  switchAuth('login');
+  if (!state.token) return showAuth();
+  try {
+    const me = await api('/me');
+    state.user = me.user;
+    await enterApp();
+  } catch (e) {
+    showAuth();
+  }
+})();
+</script>
+</body>
+</html>
